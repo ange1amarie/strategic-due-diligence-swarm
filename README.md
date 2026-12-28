@@ -58,7 +58,7 @@ Everything in this section is planned, except where it says otherwise.
 
 ### Build stages
 
-1. **One trusted slice (built, awaiting a check by hand).** The financial analyst collects five figures for one company, each with its source.
+1. **One trusted slice (complete).** The financial analyst collects five figures for one company, each with its source. All five were checked by hand against the WD-40 filing.
 2. **The swarm.** Lead strategist, market analyst, and risk analyst agents join, and all agents share one record of findings.
 3. **Checks and approval.** Code compares figures with their sources, a reviewer agent challenges weak claims, and the run pauses for a person to approve the findings.
 4. **Memo and tests.** A memo writer agent drafts the memo from approved findings. The system runs on 20 test cases across three companies, alongside a single-agent version for comparison.
