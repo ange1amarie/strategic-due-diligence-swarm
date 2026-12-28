@@ -26,7 +26,8 @@ ROLES = {
             ("What drove the change in sales in the latest year?",
              "net sales increased decreased volume average selling price currency compared prior"),
             ("What drove the change in gross margin or operating costs in the latest year?",
-             "gross margin increased decreased basis points costs raw materials explanations cost of revenue"),
+             "gross margin increased decreased basis points costs raw materials explanations cost of revenue "
+             "selling general administrative SG&A operating expenses primarily due employee"),
         ],
     },
     "risk_analyst": {
@@ -145,28 +146,60 @@ def passages_for(role, questions, filing):
                                   config.MAX_PASSAGE_CHARACTERS)
 
 
-def analyst(model, role, questions, filing):
-    """Return (findings and gaps, rejected claims)."""
-    shown = passages_for(role, questions, filing)
-    asked = {f"Q{i}": q for i, q in enumerate(questions, 1)}
+def _ask_analyst(model, role, asked, filing, shown, instructions="", **limits):
+    """One call. Return (findings, {question: what is missing}, rejected claims)."""
     listed = "\n".join(f"{i}: {q}" for i, q in asked.items())
     answer = model.ask(ANALYST_SYSTEM.format(role=ROLES[role]["title"]),
-                       f"Company: {filing.company}\nQuestions:\n{listed}\n\n{_show(shown)}", AnalystAnswer)
-
+                       f"Company: {filing.company}\nQuestions:\n{listed}\n{instructions}\n{_show(shown)}",
+                       AnalystAnswer, **limits)
     findings, rejected = [], []
     for draft in answer.findings:
         result = evidence.check(draft, role, asked.get(draft.question_id, ""), filing, shown)
         (findings if isinstance(result, Finding) else rejected).append(result)
+    return findings, {asked[g.question_id]: g.missing for g in answer.gaps if g.question_id in asked}, rejected
 
-    def gap(question, note):
-        return Finding(agent=role, claim=f"Open question: {question}", status="missing",
-                       question=question, period_end=filing.period_end, note=note)
 
-    # Record every gap, including part of a question that was otherwise answered,
-    # and every question left open because a claim was rejected.
-    gaps = [gap(asked[g.question_id], g.missing) for g in answer.gaps if g.question_id in asked]
-    covered = {f.question for f in findings + gaps}
-    gaps += [gap(q, "a claim was made but failed the evidence check"
-                 if any(r.question == q for r in rejected) else "the analyst gave no answer")
-             for q in asked.values() if q not in covered]
-    return findings + gaps, rejected
+def second_look_passages(gaps, shown, filing):
+    """Search the rest of the filing for what the first reading said was missing."""
+    seen = {p.id for p in shown}
+    unread = [p for p in filing.passages if p.id not in seen]
+    return filing_text.select_for(unread, [f"{q} {missing}" for q, missing in gaps.items()],
+                                  config.SECOND_LOOK_CHARACTERS)
+
+
+def analyst(model, role, questions, filing):
+    """Return (findings and gaps, rejected claims)."""
+    shown = passages_for(role, questions, filing)
+    asked = {f"Q{i}": q for i, q in enumerate(questions, 1)}
+    findings, gaps, rejected = _ask_analyst(model, role, asked, filing, shown)
+
+    # Every question ends with a finding or a stated gap, even if the model skipped it.
+    for q in questions:
+        if q not in gaps and not any(f.question == q for f in findings):
+            gaps[q] = ("a claim was made but failed the evidence check"
+                       if any(r.question == q for r in rejected) else "the analyst gave no answer")
+
+    # "Not in the passages" may only mean "not in the passages shown", so look again.
+    unread = second_look_passages(gaps, shown, filing) if gaps else []
+    if unread:
+        still_open = {i: q for i, q in asked.items() if q in gaps}
+        instructions = ("These are different passages from the same filing. A first reading left these "
+                        "points open. Report only facts that close them:\n"
+                        + "\n".join(f"{i}: {gaps[q]}" for i, q in still_open.items()) + "\n")
+        try:
+            new, left, more_rejected = _ask_analyst(
+                model, role, still_open, filing, unread, instructions,
+                max_tokens=config.SECOND_LOOK_OUTPUT_TOKENS)
+        except Exception as error:   # keep the first reading's work
+            gaps = {q: f"{missing} (The second look did not finish: {error}.)" for q, missing in gaps.items()}
+        else:
+            answered = {f.question for f in new}
+            # A gap closes only if a checked finding arrived and nothing was still reported missing.
+            gaps = {q: left.get(q, missing) for q, missing in gaps.items() if q in left or q not in answered}
+            findings += new
+            rejected += more_rejected
+
+    return findings + [
+        Finding(agent=role, claim=f"Open question: {q}", status="missing", question=q,
+                period_end=filing.period_end, note=missing)
+        for q, missing in gaps.items()], rejected

@@ -41,10 +41,13 @@ MAX_COST_PER_RUN = 1.00
 
 # How much filing text each analyst reads, in characters.
 MAX_PASSAGE_CHARACTERS = 90_000
+SECOND_LOOK_CHARACTERS = 36_000      # new passages read when a question is left open
+SECOND_LOOK_OUTPUT_TOKENS = 7_000
 MAX_EXTRA_QUESTIONS = 3              # added by the lead to the standard questions
 
 # Web search, for market context only.
 WEB_SEARCH_TOOL = "web_search_20250305"
 MAX_WEB_SEARCHES = 3
+WEB_BLOCKED_DOMAINS = ["sec.gov"]    # the team already reads the filing itself
 WEB_SEARCH_PRICE = 0.01              # US dollars per search
 WEB_INPUT_TOKENS = 60_000            # allowance for search results when reserving cost

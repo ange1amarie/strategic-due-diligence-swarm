@@ -23,7 +23,9 @@ class StandIn:
         self.budget = Budget(1.0)
         self.fail, self.drafts, self.prompts = set(fail), drafts, {}
 
-    def ask(self, system, prompt, answer_type):
+    def ask(self, system, prompt, answer_type, max_tokens=None):
+        if "different passages" in prompt:
+            return self.second_look(prompt)
         who = "lead" if answer_type is Plan else ("market" if "market analyst on" in system else "risk")
         self.prompts[who] = prompt
         if who in self.fail:
@@ -40,6 +42,9 @@ class StandIn:
         passage = next(p for p in FILING.passages if quote in p.text and p.id in prompt)
         return AnalystAnswer(gaps=gaps, findings=[draft(
             claim="The filing supports this.", quote=quote, passage_id=passage.id, question_id=question)])
+
+    def second_look(self, prompt):
+        return AnalystAnswer(findings=[], gaps=[])
 
     def search(self, system, prompt):
         if "web" in self.fail:
@@ -62,10 +67,11 @@ def web_block(text, cited, url="https://example.com/a"):
 
 
 WEB_REPLY = [
-    web_block("Demand rose 4% last year.", "industry demand rose 4% last year"),
-    web_block("Demand rose 40% last year.", "industry demand rose 4% last year"),
-    web_block("An uncited remark.", ""),
-    web_block("From an unsafe link.", "some text", url="javascript:alert(1)"),
+    web_block("- Industry demand ", ""), web_block("rose 4% last year", "industry demand rose 4% last year"),
+    web_block(".\n- ", ""), web_block("Demand rose 40% last year.", "industry demand rose 4% last year"),
+    web_block("\nAn uncited remark.\n", ""),
+    web_block("From an unsafe link.", "some text", url="javascript:alert(1)"), web_block("\n", ""),
+    web_block("The company's own filing.", "some text", url="https://www.sec.gov/x"),
 ]
 
 
@@ -128,8 +134,8 @@ class TeamTests(unittest.TestCase):
         meeting = threading.Barrier(2, timeout=10)  # breaks unless both arrive
 
         class Together(StandIn):
-            def ask(self, system, prompt, answer_type):
-                if answer_type is AnalystAnswer:
+            def ask(self, system, prompt, answer_type, max_tokens=None):
+                if answer_type is AnalystAnswer and "different passages" not in prompt:
                     meeting.wait()
                 return super().ask(system, prompt, answer_type)
 
@@ -147,6 +153,62 @@ class TeamTests(unittest.TestCase):
         self.assertIn("## Risk analyst", page)
         self.assertIn("Not investment advice", page)
         self.assertEqual({p.name for p in folder.iterdir()}, {"report.md", "findings.json", "log.json"})
+
+
+class SecondLookTests(unittest.TestCase):
+    QUESTION = "Who are the main competitors, and how does the company say it competes?"
+
+    def market(self, model):
+        with mock.patch.object(config, "MAX_PASSAGE_CHARACTERS", 5_000):   # leaves plenty unread
+            found, _ = agents.analyst(model, "market_analyst", [self.QUESTION], FILING)
+        return [(f.status, f.note) for f in found]
+
+    def model(self, reply):
+        model = StandIn(drafts=[])
+        model.second_look = reply
+        return model
+
+    def test_finds_the_facts_the_second_live_run_wrongly_called_missing(self):
+        # The gap notes are copied from that run.
+        cases = {
+            ("market_analyst", "What drove the change in sales in the latest year?",
+             "No explanation is provided for the Americas WD-40 Multi-Use Product increase, the largest "
+             "product-line increase in that segment's table, including what drove its third-quarter volume jump."):
+                "U.S. sales increased primarily due to growth in online retail sales",
+            ("market_analyst", "What drove the change in gross margin or operating costs in the latest year?",
+             "The gross margin bridge appears incomplete: only the price and other raw material items are shown, "
+             "which do not explain the net 20 basis point increase. No consolidated explanation of operating "
+             "expense changes is provided; EIMEA and Asia-Pacific expense drivers are in the passages but not "
+             "covered in the findings."): "increases in employee-related costs of $11.1 million",
+            ("risk_analyst", "How exposed are reported sales and earnings to foreign currency movements, and "
+             "how much of that exposure is hedged?",
+             "The passages give no earnings sensitivity to exchange rate changes, no notional amount of forward "
+             "contracts and no proportion of exposure hedged."): "notional amount of $10.2 million",
+        }
+        for (role, question, note), fact in cases.items():
+            with self.subTest(fact):
+                shown = agents.passages_for(role, agents.standard_questions()[role] + [question], FILING)
+                gaps = {q: "more detail is not given" for q in agents.standard_questions()[role]}
+                unread = agents.second_look_passages({**gaps, question: note}, shown, FILING)
+                self.assertIn(fact, " ".join(p.text for p in [*shown, *unread]))
+
+    def test_gap_closes_only_when_a_checked_finding_arrives(self):
+        def good(prompt):
+            line = next(l for l in prompt.splitlines() if l.startswith("<passage"))
+            text = line.split(">", 1)[1].rsplit("<", 1)[0]
+            return AnalystAnswer(gaps=[], findings=[draft(
+                claim="The filing says so.", quote=text[:200], passage_id=line.split('"')[1], question_id="Q1")])
+
+        self.assertEqual(self.market(self.model(good)), [("found", "")])
+        invented = AnalystAnswer(gaps=[], findings=[draft(quote="This sentence is not in the filing", question_id="Q1")])
+        self.assertEqual(self.market(self.model(lambda p: invented))[0][0], "missing")
+
+    def test_failed_second_look_keeps_the_first_reading(self):
+        def broken(prompt):
+            raise RuntimeError("no reply")
+        [(state, note)] = self.market(self.model(broken))
+        self.assertEqual(state, "missing")
+        self.assertIn("second look did not finish", note)
 
 
 class EvidenceTests(unittest.TestCase):
@@ -205,8 +267,8 @@ class EvidenceTests(unittest.TestCase):
 
     def test_web_claims_need_a_cited_source_and_matching_numbers(self):
         found, rejected = web_context.gather(StandIn(), FILING)
-        self.assertEqual([f.claim for f in found], ["Demand rose 4% last year."])
-        self.assertEqual(len(rejected), 2)
+        self.assertEqual([f.claim for f in found], ["Industry demand rose 4% last year."])
+        self.assertEqual(len(rejected), 3)
 
 
 class FilingTextTests(unittest.TestCase):

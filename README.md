@@ -1,6 +1,6 @@
 # Strategic Due Diligence Swarm
 
-**Status: in development. Four of six planned agents have a first version. The first live run worked and exposed several weaknesses, recorded in the [test log](docs/test-log.md). There is no memo yet.**
+**Status: in development. Four of six planned agents have a first version. Two live runs are recorded in the [test log](docs/test-log.md), including what went wrong. There is no memo yet.**
 
 The goal is a team of AI agents that reads a US public company's SEC filings and drafts a two-page first-screen memo. The memo is meant to help an investor answer two questions: is this business worth more time, and what would we need to find out?
 
@@ -25,10 +25,10 @@ A separate step searches the web for market context. LangGraph runs it in parall
 
 ### Known limits
 
-- The AI agents have had one live run, on WD-40. Changes made after that run, including web search, have been tested only with a stand-in for Claude.
-- An unsupported cause passed the evidence check in that run. The test log explains it.
+- The AI agents have had two live runs, both on WD-40. Changes made after the second run have been tested only with a stand-in for Claude.
+- An unsupported cause passed the evidence check in the first run. The test log explains it.
 - The evidence check does not cover numbers written as words. It also cannot tell whether a genuine quote truly supports the claim.
-- The analysts read selected passages, so they can miss something elsewhere in the filing.
+- The analysts read selected passages, then take a second look for points left open. They can still miss something in the filing.
 - The financial analyst was run with live SEC data for WD-40, Sabre, and Cirrus Logic on December 28, 2026. Only WD-40's figures were checked by hand.
 - Sabre's gross profit is not established. Its operating cash flow covers continuing operations only. Cirrus Logic's total debt rests on its credit line balance alone. The report flags all three.
 
@@ -78,7 +78,7 @@ Everything in this section is planned, except where it says otherwise.
 ### Build stages
 
 1. **One trusted slice (complete).** The financial analyst collects five figures for one company, each with its source. All five were checked by hand against the WD-40 filing.
-2. **The swarm (built, awaiting a second live run).** Lead strategist, market analyst, and risk analyst agents join, and all agents share one record of findings.
+2. **The swarm (built, with two live runs).** Lead strategist, market analyst, and risk analyst agents join, and all agents share one record of findings.
 3. **Checks and approval.** Code compares figures with their sources, a reviewer agent challenges weak claims, and the run pauses for a person to approve the findings.
 4. **Memo and tests.** A memo writer agent drafts the memo from approved findings. The system runs on 20 test cases across three companies, alongside a single-agent version for comparison.
 5. **Release.** The repository gains a sample memo, a case study, and a demo video.

@@ -52,8 +52,14 @@ def to_markdown(company, result, origin, cost):
                 lines.append(f"- {f.claim} ({f.kind}, {f.confidence} confidence)")
                 lines += [_source_line(s) for s in f.sources]
 
-    lines += ["", "## Could not be verified", ""]
-    gaps = [f"- {f.name or f.claim}: {f.note}" for f in findings if f.note]
+    lines += ["", "## Open points", "",
+              "The analysts read selected passages, then searched the rest of the filing for these points. "
+              "A point listed here was not found. That does not prove the filing is silent.", ""]
+    answered = {f.question for f in findings if f.status == "found" and f.question}
+    gaps = [f"- {f.name}: {f.note}" for f in findings if f.name and f.note]
+    for label, partly in (("Not answered", False), ("Partly answered", True)):
+        gaps += [f"- {label}: {f.question} {f.note}" for f in findings
+                 if not f.name and f.status == "missing" and (f.question in answered) == partly]
     gaps += [f"- {TITLES[r.agent]} {'did not run' if r.status == 'not run' else 'failed'}: {_cell(r.detail)}"
              for r in runs if r.status != "ok"]
     lines += gaps or ["- Nothing was flagged."]

@@ -145,14 +145,26 @@ def to_passages(html):
     return passages
 
 
+COMMON = set("""a about above after all also and any are because been but can does each for from had has
+have how into its may more much not only other our over same such than that the their them there these they
+this those through under was were what when where which who will with would company companies passage
+passages given give gives provided shown stated""".split())
+
+
 def _words(text):
-    return re.findall(r"[a-z]{3,}", text.lower())
+    """Meaningful words, with simple endings removed so "increases" matches "increased"."""
+    found = []
+    for word in re.findall(r"[a-z]{3,}", text.lower()):
+        if word not in COMMON:
+            found.append(re.sub(r"(ing|ed|es|s|e)$", "", word) if len(word) > 4 else word)
+    return found
 
 
 def select(passages, query, max_characters):
     """Pick the passages that best match the query, in filing order."""
     wanted = set(_words(query))
-    counts = [Counter(_words(p.text)) for p in passages]
+    # Subheadings count too: "Americas Sales" may appear only in the heading.
+    counts = [Counter(_words(f"{p.section} {p.section} {p.text}")) for p in passages]
     seen_in = Counter(w for c in counts for w in c if w in wanted)
     total = len(passages)
 
@@ -163,8 +175,10 @@ def select(passages, query, max_characters):
 
     chosen, used = [], 0
     for i in sorted(range(total), key=score, reverse=True):
-        if score(i) == 0 or used + len(passages[i].text) > max_characters:
+        if score(i) == 0:
             break
+        if used + len(passages[i].text) > max_characters:
+            continue                 # too long to fit, but a shorter one may
         chosen.append(i)
         used += len(passages[i].text)
     return [passages[i] for i in sorted(chosen)]
