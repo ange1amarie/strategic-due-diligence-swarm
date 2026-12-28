@@ -41,6 +41,8 @@ cd strategic-due-diligence-swarm
 pip install -r requirements.txt
 ```
 
+On Windows, you can double-click `START_HERE.bat` instead. It sets everything up, asks for your Anthropic API key, and runs the WD-40 demo.
+
 Run the demo on saved WD-40 data:
 
 ```bash
