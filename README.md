@@ -18,8 +18,8 @@ This version is ordinary code. It does not call an AI model.
 
 ### Known limits
 
-- Only WD-40 Company has been checked, for its fiscal year ended August 31, 2026.
-- The live download from the SEC has been tested only against a stand-in for the SEC's servers.
+- WD-40 Company is the only one with all five figures established, for its fiscal year ended August 31, 2026.
+- Two other companies were tried with live SEC data on December 28, 2026. For Sabre, gross profit and operating cash flow were not established. For Cirrus Logic, total debt was not established.
 - Companies that report revenue or debt under other data fields will show those figures as not established.
 
 ## Setup
