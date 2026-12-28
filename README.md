@@ -1,46 +1,75 @@
 # Strategic Due Diligence Swarm
 
-**Status: in development. This repository does not contain any code yet.**
+**Status: in development. One of six planned agents has a first version. There is no memo yet.**
 
-This project is a plan for a team of AI agents that reads a US public company's SEC filings and drafts a two-page first-screen memo. The memo is meant to help an investor answer two questions: is this business worth more time, and what would we need to find out?
+The goal is a team of AI agents that reads a US public company's SEC filings and drafts a two-page first-screen memo. The memo is meant to help an investor answer two questions: is this business worth more time, and what would we need to find out?
 
 The intended readers are private equity and corporate development teams. The project is also a portfolio piece.
 
-## What is here today
+## What works today
 
-| File | Contents |
-| --- | --- |
-| `README.md` | This description and the roadmap |
-| `LICENSE` | The MIT License |
+A first version of the financial analyst collects five annual figures for one company: revenue, gross profit, operating income, operating cash flow, and total debt. Each figure comes with its SEC data field, filing date, and a link to the filing.
 
-There is no software to install or run, no sample memo, and no test results.
+This version is ordinary code. It does not call an AI model.
+
+- It selects the latest full fiscal year by date, including years that do not end in December.
+- If a later filing changed a figure, it shows both values.
+- If a figure cannot be sourced, it says so. It does not guess or use zero.
+
+### Known limits
+
+- Only WD-40 Company has been checked, for its fiscal year ended August 31, 2026.
+- The live download from the SEC has been tested only against a stand-in for the SEC's servers.
+- Companies that report revenue or debt under other data fields will show those figures as not established.
 
 ## Setup
 
-No setup is needed, because there is nothing to run. To get a copy of the two files above:
+You need Python 3.10 or later. There is nothing else to install.
 
 ```bash
 git clone https://github.com/ange1amarie/strategic-due-diligence-swarm.git
+cd strategic-due-diligence-swarm
 ```
+
+Run the demo on saved WD-40 data, with no internet connection:
+
+```bash
+python3 main.py WDFC --offline
+```
+
+Run the tests:
+
+```bash
+python3 -m unittest
+```
+
+To download current data, tell the SEC who you are. No API key is needed.
+
+```bash
+export SEC_USER_AGENT="Your Name you@example.com"
+python3 main.py WDFC
+```
+
+Each run saves a report, the findings, and a log in the `runs` folder.
 
 ## Roadmap
 
-Everything in this section is planned. None of it has been built.
+Everything in this section is planned, except where it says otherwise.
 
 ### Build stages
 
-1. **One trusted slice.** A financial analyst agent collects five figures for one company, each with its source. The stage is complete when all five match the filing in a check by hand.
+1. **One trusted slice (built, awaiting a check by hand).** The financial analyst collects five figures for one company, each with its source.
 2. **The swarm.** Lead strategist, market analyst, and risk analyst agents join, and all agents share one record of findings.
 3. **Checks and approval.** Code compares figures with their sources, a reviewer agent challenges weak claims, and the run pauses for a person to approve the findings.
 4. **Memo and tests.** A memo writer agent drafts the memo from approved findings. The system runs on 20 test cases across three companies, alongside a single-agent version for comparison.
-5. **Release.** The repository gains setup instructions, a sample memo, a case study, and a demo video.
+5. **Release.** The repository gains a sample memo, a case study, and a demo video.
 
 ### Planned agents
 
 | Agent | Planned job |
 | --- | --- |
 | Lead strategist | Turn the brief into specific questions and assign them |
-| Financial analyst | Revenue, margins, cash flow, and debt |
+| Financial analyst (first version built) | Revenue, margins, cash flow, and debt |
 | Market analyst | Customers, competitors, and demand |
 | Risk analyst | Customer concentration, litigation, debt terms, and dependence on key people |
 | Reviewer | Find unsupported claims, contradictions, and missing evidence |
@@ -57,7 +86,7 @@ Everything in this section is planned. None of it has been built.
 
 ### Design rules
 
-- Code, not the AI model, will fetch figures and do the calculations.
+- Code, not the AI model, fetches figures and does the calculations. This is in place for the five figures above.
 - Each finding will record its source, filing date, and confidence level.
 - A figure that does not match its source will stop the memo.
 - The memo will say so when evidence is missing.
