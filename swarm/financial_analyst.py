@@ -24,6 +24,27 @@ FIGURES = {
 }
 
 
+# Used only when none of a figure's usual data fields are present.
+FALLBACKS = {
+    "Operating cash flow": (
+        "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+        "covers continuing operations only"),
+    "Total debt": (
+        "LineOfCredit",
+        "only a credit line balance was reported, and no other debt field was found"),
+}
+
+# If any of these holds a balance, a credit line alone would understate debt.
+OTHER_DEBT_FIELDS = [
+    "DebtCurrent", "LongTermDebtNoncurrent", "LongTermDebt", "LongTermDebtCurrent",
+    "DebtLongtermAndShorttermCombinedAmount", "ShortTermBorrowings", "CommercialPaper",
+    "SeniorNotes", "SeniorLongTermNotes", "NotesPayable", "LongTermNotesPayable",
+    "ConvertibleNotesPayable", "ConvertibleLongTermNotesPayable", "ConvertibleDebtNoncurrent",
+    "SecuredDebt", "UnsecuredDebt", "LoansPayable", "LongTermLoansPayable",
+    "LongTermDebtAndCapitalLeaseObligations", "OtherLongTermDebtNoncurrent",
+]
+
+
 def _is_annual(record):
     if record.get("form") not in ANNUAL_FORMS:
         return False
@@ -81,6 +102,30 @@ def _find_part(facts, tags, year_end):
     return current[0], earlier, ""
 
 
+def _find_fallback(facts, name, year_end):
+    if name not in FALLBACKS:
+        return None
+    tag, note = FALLBACKS[name]
+    if name == "Total debt" and any(
+            r["end"] == year_end and r["val"] for t in OTHER_DEBT_FIELDS
+            for r in _annual_records(facts, t)):
+        return None
+    source, earlier, problem = _find_part(facts, [tag], year_end)
+    return None if problem else (source, earlier, note)
+
+
+def _claim(name, value, year_end):
+    if value is None:
+        return f"{name} could not be established for the year ended {year_end}."
+    sign = "-" if value < 0 else ""
+    return f"{name} was {sign}${abs(value):,} for the year ended {year_end}."
+
+
+def _finding(name, year_end, status, value=None, **rest):
+    return Finding(agent="financial_analyst", claim=_claim(name, value, year_end), status=status,
+                   name=name, value=value, period_end=year_end, **rest)
+
+
 def analyze(facts, year_end=None):
     """Return five findings. A figure that cannot be sourced is marked missing."""
     year_end = year_end or latest_year_end(facts)
@@ -94,19 +139,25 @@ def analyze(facts, year_end=None):
             else:
                 sources.append(source)
                 earlier += changed
+        notes = []
+        if problems and not sources:
+            fallback = _find_fallback(facts, name, year_end)
+            if fallback:
+                source, earlier, note = fallback
+                sources, problems = [source], []
+                notes.append(note)
         if problems:
             # A missing part is never treated as zero.
-            findings.append(Finding(name, year_end, "missing", sources=sources,
-                                    note="; ".join(problems)))
+            findings.append(_finding(name, year_end, "missing", sources=sources,
+                                     note="; ".join(problems)))
             continue
-        notes = []
         if earlier:
             notes.append("an earlier filing gave a different value")
         if len({s.accession for s in sources}) > 1:
             notes.append("the parts come from different filings")
-        findings.append(Finding(
+        findings.append(_finding(
             name, year_end, "found", value=sum(s.value for s in sources),
-            kind="calculation" if len(parts) > 1 else "reported fact",
+            kind="calculation" if len(sources) > 1 else "reported fact",
             confidence="medium" if notes else "high",
             sources=sources, earlier_values=earlier, note="; ".join(notes),
         ))

@@ -25,3 +25,20 @@ def sec_user_agent():
             "Or add --offline to use the saved WD-40 data."
         )
     return value
+
+
+# --- AI model -------------------------------------------------------------
+
+MODEL = "claude-sonnet-5-6"
+# US dollars per million tokens. Update these if MODEL changes.
+INPUT_PRICE = 2.00
+OUTPUT_PRICE = 10.00
+MAX_OUTPUT_TOKENS = 12_000           # includes the model's thinking
+MODEL_TIMEOUT_SECONDS = 240
+
+# A run stops calling the model before it could pass this amount.
+MAX_COST_PER_RUN = 1.00
+
+# How much filing text each analyst reads, in characters.
+MAX_PASSAGE_CHARACTERS = 70_000
+MAX_QUESTIONS_PER_ANALYST = 5

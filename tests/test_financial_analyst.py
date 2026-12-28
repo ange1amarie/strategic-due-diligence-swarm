@@ -90,6 +90,23 @@ class FinancialAnalystTests(unittest.TestCase):
         self.assertEqual(revenue.status, "missing")
         self.assertIn("disagree", revenue.note)
 
+    def test_continuing_operations_cash_flow_is_used_but_flagged(self):
+        concepts = self.facts["facts"]["us-gaap"]
+        tag = "NetCashProvidedByUsedInOperatingActivities"
+        concepts[tag + "ContinuingOperations"] = concepts.pop(tag)
+        cash = self.results()["Operating cash flow"]
+        self.assertEqual((cash.value, cash.confidence), (104_977_000, "medium"))
+        self.assertIn("continuing operations only", cash.note)
+
+    def test_credit_line_alone_is_used_only_when_no_other_debt_exists(self):
+        concepts = self.facts["facts"]["us-gaap"]
+        record = {**concepts["DebtCurrent"]["units"]["USD"][-1], "val": 0}
+        del concepts["DebtCurrent"], concepts["LongTermDebtNoncurrent"]
+        concepts["LineOfCredit"] = {"units": {"USD": [record]}}
+        self.assertEqual(self.results()["Total debt"].value, 0)
+        concepts["SeniorNotes"] = {"units": {"USD": [{**record, "val": 5_000_000}]}}
+        self.assertEqual(self.results()["Total debt"].status, "missing")
+
     def test_unknown_offline_company_is_refused(self):
         with self.assertRaises(LookupError):
             sec.load_company("NOPE", offline=True)

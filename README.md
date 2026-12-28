@@ -1,6 +1,6 @@
 # Strategic Due Diligence Swarm
 
-**Status: in development. One of six planned agents has a first version. There is no memo yet.**
+**Status: in development. Four of six planned agents have a first version. The three that use AI have not yet been run with a live model. There is no memo yet.**
 
 The goal is a team of AI agents that reads a US public company's SEC filings and drafts a two-page first-screen memo. The memo is meant to help an investor answer two questions: is this business worth more time, and what would we need to find out?
 
@@ -8,46 +8,62 @@ The intended readers are private equity and corporate development teams. The pro
 
 ## What works today
 
-A first version of the financial analyst collects five annual figures for one company: revenue, gross profit, operating income, operating cash flow, and total debt. Each figure comes with its SEC data field, filing date, and a link to the filing.
+Four agents share one record of findings about a US public company:
 
-This version is ordinary code. It does not call an AI model.
+| Agent | What it does now | Uses AI |
+| --- | --- | --- |
+| Lead strategist | Turns a one-line brief into questions for the market and risk analysts | Yes |
+| Financial analyst | Collects revenue, gross profit, operating income, operating cash flow, and total debt from SEC data | No |
+| Market analyst | Answers its questions from the annual report | Yes |
+| Risk analyst | Answers its questions from the annual report | Yes |
 
-- It selects the latest full fiscal year by date, including years that do not end in December.
-- If a later filing changed a figure, it shows both values.
-- If a figure cannot be sourced, it says so. It does not guess or use zero.
+LangGraph runs the three analysts in parallel. If one agent fails, the others finish and the report names the failure.
+
+**Evidence check.** Code tests every AI finding before it enters the record. The finding must quote a passage from the filing, the quote must appear there, and every number in the claim must appear in the quote. Claims that fail are listed separately with the reason.
+
+**Cost limit.** A run will not make an AI call that could take it past $1.00. The limit and the model name are set in `swarm/config.py`.
 
 ### Known limits
 
-- WD-40 Company is the only one with all five figures established, for its fiscal year ended August 31, 2026.
-- Two other companies were tried with live SEC data on December 28, 2026. For Sabre, gross profit and operating cash flow were not established. For Cirrus Logic, total debt was not established.
-- Companies that report revenue or debt under other data fields will show those figures as not established.
+- The AI agents have been tested only with a stand-in for Claude. The tests show how the system handles good answers, bad answers, and failures. They do not show how good the findings are.
+- The evidence check does not cover numbers written as words. It also cannot tell whether a genuine quote truly supports the claim.
+- The analysts read selected passages, so they can miss something elsewhere in the filing.
+- The financial analyst was run with live SEC data for WD-40, Sabre, and Cirrus Logic on December 28, 2026. Only WD-40's figures were checked by hand.
+- Sabre's gross profit is not established. Its operating cash flow covers continuing operations only. Cirrus Logic's total debt rests on its credit line balance alone. The report flags all three.
 
 ## Setup
 
-You need Python 3.10 or later. There is nothing else to install.
+You need Python 3.10 or later.
 
 ```bash
 git clone https://github.com/ange1amarie/strategic-due-diligence-swarm.git
 cd strategic-due-diligence-swarm
+pip install -r requirements.txt
 ```
 
-Run the demo on saved WD-40 data, with no internet connection:
+Run the demo on saved WD-40 data:
 
 ```bash
 python3 main.py WDFC --offline
 ```
 
-Run the tests:
+Without an Anthropic API key, the demo returns the five figures and reports that the AI agents did not run. To run them, set a key first. API use is billed to your account.
 
 ```bash
-python3 -m unittest
+export ANTHROPIC_API_KEY="your key"
 ```
 
-To download current data, tell the SEC who you are. No API key is needed.
+To use current SEC data, tell the SEC who you are and leave out `--offline`:
 
 ```bash
 export SEC_USER_AGENT="Your Name you@example.com"
-python3 main.py WDFC
+python3 main.py WDFC --brief "Is this business too dependent on one product?"
+```
+
+Run the tests, which need no key and cost nothing:
+
+```bash
+python3 -m unittest
 ```
 
 Each run saves a report, the findings, and a log in the `runs` folder.
@@ -59,7 +75,7 @@ Everything in this section is planned, except where it says otherwise.
 ### Build stages
 
 1. **One trusted slice (complete).** The financial analyst collects five figures for one company, each with its source. All five were checked by hand against the WD-40 filing.
-2. **The swarm.** Lead strategist, market analyst, and risk analyst agents join, and all agents share one record of findings.
+2. **The swarm (built, awaiting a live run).** Lead strategist, market analyst, and risk analyst agents join, and all agents share one record of findings.
 3. **Checks and approval.** Code compares figures with their sources, a reviewer agent challenges weak claims, and the run pauses for a person to approve the findings.
 4. **Memo and tests.** A memo writer agent drafts the memo from approved findings. The system runs on 20 test cases across three companies, alongside a single-agent version for comparison.
 5. **Release.** The repository gains a sample memo, a case study, and a demo video.
@@ -68,10 +84,10 @@ Everything in this section is planned, except where it says otherwise.
 
 | Agent | Planned job |
 | --- | --- |
-| Lead strategist | Turn the brief into specific questions and assign them |
+| Lead strategist (first version built) | Turn the brief into specific questions and assign them |
 | Financial analyst (first version built) | Revenue, margins, cash flow, and debt |
-| Market analyst | Customers, competitors, and demand |
-| Risk analyst | Customer concentration, litigation, debt terms, and dependence on key people |
+| Market analyst (first version built) | Customers, competitors, and demand |
+| Risk analyst (first version built) | Customer concentration, litigation, debt terms, and dependence on key people |
 | Reviewer | Find unsupported claims, contradictions, and missing evidence |
 | Memo writer | Write the memo from approved findings, adding no new facts |
 
@@ -87,7 +103,7 @@ Everything in this section is planned, except where it says otherwise.
 ### Design rules
 
 - Code, not the AI model, fetches figures and does the calculations. This is in place for the five figures above.
-- Each finding will record its source, filing date, and confidence level.
+- Each finding records its source, filing date, and confidence level. This is in place.
 - A figure that does not match its source will stop the memo.
 - The memo will say so when evidence is missing.
 - Test results will be published, including failures.

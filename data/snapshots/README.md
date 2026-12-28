@@ -4,4 +4,6 @@
 
 The SEC also holds an older `Revenues` field for WD-40. It is left out because its last figure is for fiscal 2021.
 
-It lets the demo and the tests run without an internet connection.
+`CIK0000105132-10K.json` holds the text of WD-40's 10-K filed October 26, 2026, split into numbered passages by `swarm/filing_text.py`.
+
+These files let the demo and the tests run without contacting the SEC.
