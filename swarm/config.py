@@ -33,12 +33,18 @@ MODEL = "claude-sonnet-5-6"
 # US dollars per million tokens. Update these if MODEL changes.
 INPUT_PRICE = 2.00
 OUTPUT_PRICE = 10.00
-MAX_OUTPUT_TOKENS = 12_000           # includes the model's thinking
+MAX_OUTPUT_TOKENS = 14_000           # includes the model's thinking
 MODEL_TIMEOUT_SECONDS = 240
 
 # A run stops calling the model before it could pass this amount.
 MAX_COST_PER_RUN = 1.00
 
 # How much filing text each analyst reads, in characters.
-MAX_PASSAGE_CHARACTERS = 70_000
-MAX_QUESTIONS_PER_ANALYST = 5
+MAX_PASSAGE_CHARACTERS = 90_000
+MAX_EXTRA_QUESTIONS = 3              # added by the lead to the standard questions
+
+# Web search, for market context only.
+WEB_SEARCH_TOOL = "web_search_20250305"
+MAX_WEB_SEARCHES = 3
+WEB_SEARCH_PRICE = 0.01              # US dollars per search
+WEB_INPUT_TOKENS = 60_000            # allowance for search results when reserving cost

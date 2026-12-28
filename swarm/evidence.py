@@ -33,10 +33,18 @@ def numbers(text):
     return found
 
 
-def check(draft, agent, filing, shown):
+def _table_numbers(quote, units):
+    """In a table stated in thousands, 532,651 may be claimed as 532,651 thousand."""
+    if not units:
+        return set()
+    return {(value, units) for value, unit in numbers(quote) if not unit and "." not in value}
+
+
+def check(draft, agent, question, filing, shown):
     """Return a Finding if the draft survives, otherwise a Rejected record."""
     def reject(reason):
-        return Rejected(agent=agent, claim=draft.claim, reason=reason)
+        return Rejected(agent=agent, claim=draft.claim, reason=reason, question=question,
+                        passage_id=draft.passage_id, quote=draft.quote)
 
     passage = {p.id: p for p in shown}.get(draft.passage_id)
     if passage is None:
@@ -47,7 +55,8 @@ def check(draft, agent, filing, shown):
         return reject(f"its quote does not appear in passage {passage.id}")
 
     # Naming the report's own fiscal year is allowed without quoting it.
-    allowed = numbers(draft.quote) | {(filing.period_end[:4], "")}
+    allowed = (numbers(draft.quote) | _table_numbers(draft.quote, passage.units)
+               | {(filing.period_end[:4], "")})
     extra = numbers(draft.claim) - allowed
     if extra:
         listed = ", ".join(sorted(f"{v} {u}".strip() for v, u in extra))
@@ -55,7 +64,7 @@ def check(draft, agent, filing, shown):
 
     return Finding(
         agent=agent, claim=draft.claim, status="found", kind=draft.kind,
-        confidence=draft.confidence, question=draft.question, period_end=filing.period_end,
+        confidence=draft.confidence, question=question, period_end=filing.period_end,
         sources=[Source(filing_date=filing.filing_date, form=filing.form,
                         accession=filing.accession, url=filing.url, passage_id=passage.id,
                         section=passage.section, quote=draft.quote.strip())])

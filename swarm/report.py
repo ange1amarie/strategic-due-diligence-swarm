@@ -1,7 +1,8 @@
 """Turns the shared record into a page a person can check by hand."""
 
 TITLES = {"lead_strategist": "Lead strategist", "financial_analyst": "Financial analyst",
-          "market_analyst": "Market analyst", "risk_analyst": "Risk analyst"}
+          "market_analyst": "Market analyst", "risk_analyst": "Risk analyst",
+          "web_context": "Market context from the web"}
 
 
 def _cell(text):
@@ -10,6 +11,9 @@ def _cell(text):
 
 def _source_line(s):
     link = f"[{s.form} filed {s.filing_date}]({s.url})"
+    if s.form == "web page":
+        age = f", {s.filing_date}" if s.filing_date else ""
+        return f'  - "{s.quote}" ([{_cell(s.section)}]({s.url}){age})'
     if s.quote:
         return f'  - "{s.quote}" ({s.section}, passage {s.passage_id}, {link})'
     return f"  - {s.data_field} = {s.value:,}: {link}"
@@ -38,10 +42,12 @@ def to_markdown(company, result, origin, cost):
             lines += [_source_line(s) for s in f.sources] or ["  - none"]
             lines += [_source_line(s) + " (earlier filing, different value)" for s in f.earlier_values]
 
-    for agent in ("market_analyst", "risk_analyst"):
+    for agent in ("market_analyst", "risk_analyst", "web_context"):
         found = [f for f in findings if f.agent == agent and f.status == "found"]
         if found:
             lines += ["", f"## {TITLES[agent]}", ""]
+            if agent == "web_context":
+                lines += ["From web pages, not the filing. Less reliable, and not checked against it.", ""]
             for f in found:
                 lines.append(f"- {f.claim} ({f.kind}, {f.confidence} confidence)")
                 lines += [_source_line(s) for s in f.sources]

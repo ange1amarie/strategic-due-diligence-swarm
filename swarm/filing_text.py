@@ -12,11 +12,16 @@ NOTE = re.compile(r"^note\s+(\d{1,2})\s*[.:\-\u2013\u2014]", re.I)
 PASSAGE_SIZE = 1_000
 
 
+TABLE_SIZE = 5_000                   # a table is kept whole up to this length
+UNITS = re.compile(r"\bin (thousands|millions|billions)\b", re.I)
+
+
 @dataclass
 class Passage:
     id: str
     section: str
     text: str
+    units: str = ""                  # "thousand" if its table is stated in thousands
 
 
 @dataclass
@@ -40,14 +45,14 @@ class Filing:
 class _Reader(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.lines, self.current, self.skipping = [], [], 0
+        self.lines, self.current, self.skipping, self.tables = [], [], 0, 0
 
     def _end_line(self):
         # Angle brackets are swapped so filing text cannot imitate our prompt tags.
         line = "".join(self.current).replace("<", "\u2039").replace(">", "\u203a")
         line = re.sub(r"\s+", " ", line).strip()
         if line:
-            self.lines.append(line)
+            self.lines.append((line, self.tables > 0))
         self.current = []
 
     def handle_starttag(self, tag, attrs):
@@ -55,6 +60,7 @@ class _Reader(HTMLParser):
             self.skipping += 1
         elif tag in BLOCKS:
             self._end_line()
+            self.tables += tag == "table"
         elif tag in {"td", "th"}:
             self.current.append(" ")
 
@@ -67,10 +73,22 @@ class _Reader(HTMLParser):
             self.skipping = max(0, self.skipping - 1)
         elif tag in BLOCKS:
             self._end_line()
+            if tag == "table":
+                self.tables = max(0, self.tables - 1)
 
     def handle_data(self, data):
         if not self.skipping:
             self.current.append(data)
+
+
+def _is_table_row(line, in_table):
+    # Filings also use tables to lay out bullet points. Real rows hold short cells or figures.
+    return in_table and not line.startswith("\u2022") and len(line) < 400
+
+
+def _is_subheading(line, table_row):
+    return (not table_row and 3 < len(line) < 80 and line[0].isupper()
+            and not re.search(r"[.:;,]$|\d{4}|table of contents|^\(|^F-\d", line, re.I))
 
 
 def to_passages(html):
@@ -79,24 +97,50 @@ def to_passages(html):
     reader.close()
     reader._end_line()
 
-    passages, buffer, section = [], [], "Front matter"
+    passages, buffer = [], []
+    section, subheading, units, table_units = "Front matter", "", "", ""
 
     def flush():
+        nonlocal table_units
         if buffer:
-            passages.append(Passage(f"P{len(passages) + 1:04d}", section, " ".join(buffer)))
+            label = f"{section}: {subheading}" if subheading else section
+            passages.append(Passage(f"P{len(passages) + 1:04d}", label, " ".join(buffer), table_units))
             buffer.clear()
+        table_units = ""
 
-    for line in reader.lines:
-        heading = ITEM.match(line)
-        if heading and len(line) < 120:
+    was_table = False
+    for line, in_table in reader.lines:
+        if re.fullmatch(r"(F-)?\d{1,3}|table of contents", line, re.I) and not in_table:
+            continue                 # page furniture
+        row = _is_table_row(line, in_table)
+        item, note = ITEM.match(line), NOTE.match(line)
+        if (item or note) and len(line) < 120:
             flush()
-            section = f"Item {heading.group(1).upper()}"
-        elif (note := NOTE.match(line)) and len(line) < 120:
+            section = f"Item {item.group(1).upper()}" if item else f"Note {note.group(1)}"
+            subheading = units = ""
+        elif _is_subheading(line, row):
             flush()
-            section = f"Note {note.group(1)}"
-        if buffer and sum(map(len, buffer)) + len(line) > PASSAGE_SIZE:
+            subheading, units = line, ""
+        elif row and not was_table and buffer:
+            # Start a passage with the table, keeping the sentence that introduces it.
+            introduction = buffer.pop() if len(buffer[-1]) < 600 else ""
+            flush()
+            if introduction:
+                buffer.append(introduction)
+        elif was_table and not row:
+            flush()
+            units = ""
+
+        stated = UNITS.search(line)
+        if stated:
+            units = stated.group(1).lower().rstrip("s")
+        limit = TABLE_SIZE if row else PASSAGE_SIZE
+        if buffer and sum(map(len, buffer)) + len(line) > limit:
             flush()
         buffer.append(line)
+        if row:
+            table_units = units
+        was_table = row
     flush()
     return passages
 
@@ -124,3 +168,10 @@ def select(passages, query, max_characters):
         chosen.append(i)
         used += len(passages[i].text)
     return [passages[i] for i in sorted(chosen)]
+
+
+def select_for(passages, queries, max_characters):
+    """Give each query an equal share of the space, then combine the results."""
+    share = max_characters // len(queries)
+    chosen = {p.id for query in queries for p in select(passages, query, share)}
+    return [p for p in passages if p.id in chosen]

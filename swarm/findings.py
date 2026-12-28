@@ -38,6 +38,9 @@ class Rejected:
     agent: str
     claim: str
     reason: str
+    question: str = ""
+    passage_id: str = ""
+    quote: str = ""
 
 
 @dataclass

@@ -1,6 +1,6 @@
 """Connects the agents with LangGraph.
 
-lead_strategist -> financial_analyst, market_analyst, risk_analyst (in parallel)
+lead_strategist -> financial_analyst, market_analyst, risk_analyst, web_context (in parallel)
 
 LangGraph stops the whole run if a step raises an error, so each step catches its
 own errors and records them. One failed agent leaves the others' work intact.
@@ -11,7 +11,7 @@ from typing import Annotated, Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from . import agents, financial_analyst
+from . import agents, financial_analyst, web_context
 from .findings import AgentRun
 from .model import CostLimitReached, NotConfigured
 
@@ -61,14 +61,19 @@ def build(model):
             return {"findings": found, "rejected": rejected}
         return work
 
+    def web(state):
+        found, rejected = web_context.gather(model, _filing(state))
+        return {"findings": found, "rejected": rejected}
+
     graph = StateGraph(State)
     graph.add_node("lead_strategist", _guard(
-        "lead_strategist", lead, lambda: {"questions": agents.default_questions()}))
+        "lead_strategist", lead, lambda: {"questions": agents.standard_questions()}))
     graph.add_node("financial_analyst", _guard("financial_analyst", financial))
+    graph.add_node("web_context", _guard("web_context", web))
     graph.add_edge(START, "lead_strategist")
     for role in agents.ROLES:
         graph.add_node(role, _guard(role, analyst(role)))
-    for role in ["financial_analyst", *agents.ROLES]:
+    for role in ["financial_analyst", *agents.ROLES, "web_context"]:
         graph.add_edge("lead_strategist", role)
         graph.add_edge(role, END)
     return graph.compile()

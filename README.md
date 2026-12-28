@@ -1,6 +1,6 @@
 # Strategic Due Diligence Swarm
 
-**Status: in development. Four of six planned agents have a first version. The three that use AI have not yet been run with a live model. There is no memo yet.**
+**Status: in development. Four of six planned agents have a first version. The first live run worked and exposed several weaknesses, recorded in the [test log](docs/test-log.md). There is no memo yet.**
 
 The goal is a team of AI agents that reads a US public company's SEC filings and drafts a two-page first-screen memo. The memo is meant to help an investor answer two questions: is this business worth more time, and what would we need to find out?
 
@@ -12,20 +12,21 @@ Four agents share one record of findings about a US public company:
 
 | Agent | What it does now | Uses AI |
 | --- | --- | --- |
-| Lead strategist | Turns a one-line brief into questions for the market and risk analysts | Yes |
+| Lead strategist | Adds questions for this company and brief to a standard list | Yes |
 | Financial analyst | Collects revenue, gross profit, operating income, operating cash flow, and total debt from SEC data | No |
 | Market analyst | Answers its questions from the annual report | Yes |
 | Risk analyst | Answers its questions from the annual report | Yes |
 
-LangGraph runs the three analysts in parallel. If one agent fails, the others finish and the report names the failure.
+A separate step searches the web for market context. LangGraph runs it in parallel with the three analysts. If one part fails, the others finish and the report names the failure.
 
-**Evidence check.** Code tests every AI finding before it enters the record. The finding must quote a passage from the filing, the quote must appear there, and every number in the claim must appear in the quote. Claims that fail are listed separately with the reason.
+**Evidence check.** Code tests every AI finding from the filing before it enters the record. The finding must quote a passage from the filing, the quote must appear there, and every number in the claim must appear in the quote. Claims that fail are listed separately with the reason. Web statements need a source attached by the search tool, and their numbers must appear in the cited text. They are shown apart from the filing evidence.
 
 **Cost limit.** A run will not make an AI call that could take it past $1.00. The limit and the model name are set in `swarm/config.py`.
 
 ### Known limits
 
-- The AI agents have been tested only with a stand-in for Claude. The tests show how the system handles good answers, bad answers, and failures. They do not show how good the findings are.
+- The AI agents have had one live run, on WD-40. Changes made after that run, including web search, have been tested only with a stand-in for Claude.
+- An unsupported cause passed the evidence check in that run. The test log explains it.
 - The evidence check does not cover numbers written as words. It also cannot tell whether a genuine quote truly supports the claim.
 - The analysts read selected passages, so they can miss something elsewhere in the filing.
 - The financial analyst was run with live SEC data for WD-40, Sabre, and Cirrus Logic on December 28, 2026. Only WD-40's figures were checked by hand.
@@ -41,8 +42,6 @@ cd strategic-due-diligence-swarm
 pip install -r requirements.txt
 ```
 
-On Windows, you can double-click `START_HERE.bat` instead. It sets everything up, asks for your Anthropic API key, and runs the WD-40 demo.
-
 Run the demo on saved WD-40 data:
 
 ```bash
@@ -54,6 +53,8 @@ Without an Anthropic API key, the demo returns the five figures and reports that
 ```bash
 export ANTHROPIC_API_KEY="your key"
 ```
+
+In Windows PowerShell, use `$env:ANTHROPIC_API_KEY = "your key"`, and type `py` in place of `python3`.
 
 To use current SEC data, tell the SEC who you are and leave out `--offline`:
 
@@ -77,7 +78,7 @@ Everything in this section is planned, except where it says otherwise.
 ### Build stages
 
 1. **One trusted slice (complete).** The financial analyst collects five figures for one company, each with its source. All five were checked by hand against the WD-40 filing.
-2. **The swarm (built, awaiting a live run).** Lead strategist, market analyst, and risk analyst agents join, and all agents share one record of findings.
+2. **The swarm (built, awaiting a second live run).** Lead strategist, market analyst, and risk analyst agents join, and all agents share one record of findings.
 3. **Checks and approval.** Code compares figures with their sources, a reviewer agent challenges weak claims, and the run pauses for a person to approve the findings.
 4. **Memo and tests.** A memo writer agent drafts the memo from approved findings. The system runs on 20 test cases across three companies, alongside a single-agent version for comparison.
 5. **Release.** The repository gains a sample memo, a case study, and a demo video.
@@ -116,7 +117,7 @@ Everything in this section is planned, except where it says otherwise.
 - LangGraph, to coordinate the agents
 - Claude, for all AI model calls
 - SEC EDGAR, as the main data source
-- One web search service, for market context only
+- Claude's web search, for market context only
 
 ### Out of scope for version 1
 
